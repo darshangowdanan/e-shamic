@@ -2,7 +2,7 @@ import  Navbar  from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 export default function App({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col font-sans bg-slate-50">
+    <div className="min-h-screen flex flex-col font-sans">
       <Navbar />
       
       {/* Dummy Main Content Area to push footer down */}

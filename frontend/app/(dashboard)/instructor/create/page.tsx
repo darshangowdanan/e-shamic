@@ -3,16 +3,16 @@ import React, { useState, useRef } from 'react';
 import { 
   ArrowLeft, Save, Globe, Info, LayoutList, DollarSign, 
   Settings, UploadCloud, Plus, GripVertical, Trash2, Video, FileText, HelpCircle,
-  Loader2, CheckCircle, AlertCircle, ChevronDown, ChevronUp, IndianRupee
+  Loader2, CheckCircle, AlertCircle, ChevronDown, ChevronUp, IndianRupee, Clock
 } from 'lucide-react';
 
-// --- Curriculum & Quiz Types ---
 interface Lesson {
   id: string | number;
   title: string;
   type: string;
   content: string;
   video_url: string;
+  duration: string; // Added duration field
 }
 
 interface Section {
@@ -28,7 +28,7 @@ interface QuizQuestion {
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_answer: string; // 'A', 'B', 'C', or 'D'
+  correct_answer: string;
 }
 
 interface Quiz {
@@ -38,113 +38,70 @@ interface Quiz {
 }
 
 export default function CourseCreationPage() {
-  const [activeTab, setActiveTab] = useState('basics');
-  
-  // --- Form State ---
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('');
-  const [level, setLevel] = useState('Beginner');
-  const [description, setDescription] = useState('');
-  const [price, setPrice] = useState('1999');
-  const [isFree, setIsFree] = useState(false); // Track if the course is free
-  
-  // File Upload State
-  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [activeTab, setActiveTab]           = useState('basics');
+  const [title, setTitle]                   = useState('');
+  const [category, setCategory]             = useState('');
+  const [level, setLevel]                   = useState('Beginner');
+  const [description, setDescription]       = useState('');
+  const [price, setPrice]                   = useState('1999');
+  const [isFree, setIsFree]                 = useState(false);
+  const [thumbnailFile, setThumbnailFile]   = useState<File | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef                        = useRef<HTMLInputElement>(null);
+  const [isSubmitting, setIsSubmitting]     = useState(false);
+  const [submitStatus, setSubmitStatus]     = useState<'idle' | 'success' | 'error'>('idle');
+  const [errorMessage, setErrorMessage]     = useState('');
+  const [editingLesson, setEditingLesson]   = useState<{sectionId: string | number, lessonId: string | number} | null>(null);
 
-  // Submission State
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [curriculum, setCurriculum] = useState<Section[]>([{
+    id: Date.now(),
+    title: 'Introduction',
+    // Added empty duration to initial state
+    lessons: [{ id: Date.now() + 1, title: 'Welcome to the course', type: 'video', content: '', video_url: '', duration: '' }]
+  }]);
 
-  // --- Curriculum State ---
-  const [curriculum, setCurriculum] = useState<Section[]>([
-    {
-      id: Date.now(),
-      title: 'Introduction',
-      lessons: [
-        { id: Date.now() + 1, title: 'Welcome to the course', type: 'video', content: '', video_url: '' },
-      ]
-    }
-  ]);
+  const [quizzes, setQuizzes] = useState<Quiz[]>([{
+    id: Date.now(),
+    title: 'Module 1 Assessment: Basics',
+    questions: [{
+      id: Date.now() + 1,
+      question: 'What does HTML stand for?',
+      option_a: 'Hyper Text Preprocessor',
+      option_b: 'Hyper Text Markup Language',
+      option_c: 'Hyper Terminal Motor Language',
+      option_d: 'Hyper Tool Multi Language',
+      correct_answer: 'B'
+    }]
+  }]);
 
-  const [editingLesson, setEditingLesson] = useState<{sectionId: string | number, lessonId: string | number} | null>(null);
+  // Curriculum handlers
+  const addSection         = () => setCurriculum([...curriculum, { id: Date.now(), title: `New Section ${curriculum.length + 1}`, lessons: [] }]);
+  const updateSectionTitle = (id: string | number, t: string) => setCurriculum(curriculum.map(s => s.id === id ? { ...s, title: t } : s));
+  const deleteSection      = (id: string | number) => { setCurriculum(curriculum.filter(s => s.id !== id)); if (editingLesson?.sectionId === id) setEditingLesson(null); };
+  
+  // Added empty duration to new lessons
+  const addLesson          = (sId: string | number) => setCurriculum(curriculum.map(s => s.id === sId ? { ...s, lessons: [...s.lessons, { id: Date.now(), title: 'New Lecture', type: 'video', content: '', video_url: '', duration: '' }] } : s));
+  
+  const updateLessonTitle  = (sId: string | number, lId: string | number, t: string) => setCurriculum(curriculum.map(s => s.id === sId ? { ...s, lessons: s.lessons.map(l => l.id === lId ? { ...l, title: t } : l) } : s));
+  
+  // Updated signature to accept 'duration'
+  const updateLessonContent= (sId: string | number, lId: string | number, field: 'content' | 'video_url' | 'duration', v: string) => setCurriculum(curriculum.map(s => s.id === sId ? { ...s, lessons: s.lessons.map(l => l.id === lId ? { ...l, [field]: v } : l) } : s));
+  
+  const deleteLesson       = (sId: string | number, lId: string | number) => { setCurriculum(curriculum.map(s => s.id === sId ? { ...s, lessons: s.lessons.filter(l => l.id !== lId) } : s)); if (editingLesson?.lessonId === lId) setEditingLesson(null); };
 
-  // --- Quiz State ---
-  const [quizzes, setQuizzes] = useState<Quiz[]>([
-    {
-      id: Date.now(),
-      title: 'Module 1 Assessment: Basics',
-      questions: [
-        {
-          id: Date.now() + 1,
-          question: 'What does HTML stand for?',
-          option_a: 'Hyper Text Preprocessor',
-          option_b: 'Hyper Text Markup Language',
-          option_c: 'Hyper Terminal Motor Language',
-          option_d: 'Hyper Tool Multi Language',
-          correct_answer: 'B' // Enforcing UPPERCASE for database check constraint
-        }
-      ]
-    }
-  ]);
+  // Quiz handlers
+  const addQuiz         = () => setQuizzes([...quizzes, { id: Date.now(), title: `New Quiz ${quizzes.length + 1}`, questions: [] }]);
+  const updateQuizTitle = (id: string | number, t: string) => setQuizzes(quizzes.map(q => q.id === id ? { ...q, title: t } : q));
+  const deleteQuiz      = (id: string | number) => setQuizzes(quizzes.filter(q => q.id !== id));
+  const addQuestion     = (qId: string | number) => setQuizzes(quizzes.map(q => q.id === qId ? { ...q, questions: [...q.questions, { id: Date.now(), question: '', option_a: '', option_b: '', option_c: '', option_d: '', correct_answer: 'A' }] } : q));
+  const updateQuestion  = (qId: string | number, qnId: string | number, field: string, v: string) => setQuizzes(quizzes.map(q => q.id === qId ? { ...q, questions: q.questions.map(qn => qn.id === qnId ? { ...qn, [field]: v } : qn) } : q));
+  const deleteQuestion  = (qId: string | number, qnId: string | number) => setQuizzes(quizzes.map(q => q.id === qId ? { ...q, questions: q.questions.filter(qn => qn.id !== qnId) } : q));
 
-  // --- Curriculum Handlers ---
-  const addSection = () => {
-    setCurriculum([...curriculum, { id: Date.now(), title: `New Section ${curriculum.length + 1}`, lessons: [] }]);
-  };
-  const updateSectionTitle = (sectionId: string | number, newTitle: string) => {
-    setCurriculum(curriculum.map(s => s.id === sectionId ? { ...s, title: newTitle } : s));
-  };
-  const deleteSection = (sectionId: string | number) => {
-    setCurriculum(curriculum.filter(s => s.id !== sectionId));
-    if (editingLesson?.sectionId === sectionId) setEditingLesson(null);
-  };
-  const addLesson = (sectionId: string | number) => {
-    setCurriculum(curriculum.map(s => s.id === sectionId ? { ...s, lessons: [...s.lessons, { id: Date.now(), title: `New Lecture`, type: 'video', content: '', video_url: '' }] } : s));
-  };
-  const updateLessonTitle = (sectionId: string | number, lessonId: string | number, newTitle: string) => {
-    setCurriculum(curriculum.map(s => s.id === sectionId ? { ...s, lessons: s.lessons.map(l => l.id === lessonId ? { ...l, title: newTitle } : l) } : s));
-  };
-  const updateLessonContent = (sectionId: string | number, lessonId: string | number, field: 'content' | 'video_url', value: string) => {
-    setCurriculum(curriculum.map(s => s.id === sectionId ? { ...s, lessons: s.lessons.map(l => l.id === lessonId ? { ...l, [field]: value } : l) } : s));
-  };
-  const deleteLesson = (sectionId: string | number, lessonId: string | number) => {
-    setCurriculum(curriculum.map(s => s.id === sectionId ? { ...s, lessons: s.lessons.filter(l => l.id !== lessonId) } : s));
-    if (editingLesson?.lessonId === lessonId) setEditingLesson(null);
-  };
-
-  // --- Quiz Handlers ---
-  const addQuiz = () => {
-    setQuizzes([...quizzes, { id: Date.now(), title: `New Quiz ${quizzes.length + 1}`, questions: [] }]);
-  };
-  const updateQuizTitle = (quizId: string | number, newTitle: string) => {
-    setQuizzes(quizzes.map(q => q.id === quizId ? { ...q, title: newTitle } : q));
-  };
-  const deleteQuiz = (quizId: string | number) => {
-    setQuizzes(quizzes.filter(q => q.id !== quizId));
-  };
-  const addQuestion = (quizId: string | number) => {
-    setQuizzes(quizzes.map(q => q.id === quizId ? { ...q, questions: [...q.questions, { id: Date.now(), question: '', option_a: '', option_b: '', option_c: '', option_d: '', correct_answer: 'A' }] } : q));
-  };
-  const updateQuestion = (quizId: string | number, questionId: string | number, field: string, value: string) => {
-    setQuizzes(quizzes.map(q => q.id === quizId ? { ...q, questions: q.questions.map(question => question.id === questionId ? { ...question, [field]: value } : question) } : q));
-  };
-  const deleteQuestion = (quizId: string | number, questionId: string | number) => {
-    setQuizzes(quizzes.map(q => q.id === quizId ? { ...q, questions: q.questions.filter(question => question.id !== questionId) } : q));
-  };
-
-  // --- Image Handling ---
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setThumbnailFile(file);
-      setThumbnailPreview(URL.createObjectURL(file));
-    }
+    if (file) { setThumbnailFile(file); setThumbnailPreview(URL.createObjectURL(file)); }
   };
 
-  // --- Form Submission ---
   const handlePublish = async () => {
     if (!title || !description || !category) {
       setActiveTab('basics');
@@ -152,10 +109,8 @@ export default function CourseCreationPage() {
       setErrorMessage('Please fill out all required fields (Title, Category, Description).');
       return;
     }
-
     setIsSubmitting(true);
     setSubmitStatus('idle');
-
     try {
       const token = localStorage.getItem('token');
       const formData = new FormData();
@@ -163,131 +118,121 @@ export default function CourseCreationPage() {
       formData.append('description', description);
       formData.append('category', category);
       formData.append('level', level);
-      
-      // Sending price (0 if free)
       formData.append('price', isFree ? '0' : price);
-      
       formData.append('curriculum', JSON.stringify(curriculum));
       formData.append('quizzes', JSON.stringify(quizzes));
-
-      if (thumbnailFile) {
-        formData.append('thumbnail', thumbnailFile);
-      }
+      if (thumbnailFile) formData.append('thumbnail', thumbnailFile);
 
       const response = await fetch('http://localhost:5001/api/courses', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },
-        body: formData
+        body: formData,
       });
 
       const responseText = await response.text();
       let result;
-      try {
-        result = JSON.parse(responseText);
-      } catch (parseError) {
-        console.error("Backend HTML instead of JSON:", responseText);
-        throw new Error(`Backend Error ${response.status}: The server crashed.`);
-      }
+      try { result = JSON.parse(responseText); }
+      catch { throw new Error(`Backend Error ${response.status}: The server crashed.`); }
 
-      if (!response.ok) {
-        throw new Error(result.message || result.error || 'Failed to create course');
-      }
+      if (!response.ok) throw new Error(result.message || result.error || 'Failed to create course');
 
       setSubmitStatus('success');
-      
-      // Redirect to dashboard after a short delay so they can see the success message
-      setTimeout(() => {
-        window.location.href = '/instructor/dashboard';
-      }, 1500);
-
-    } catch (error: any) {
-      console.error('Submit Error:', error);
+      setTimeout(() => { window.location.href = '/instructor'; }, 1500);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'An error occurred while publishing.';
       setSubmitStatus('error');
-      setErrorMessage(error.message || 'An error occurred while publishing.');
+      setErrorMessage(message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const inputClass    = "w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-slate-600 outline-none focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10 transition-all duration-200 text-sm";
+  const selectClass   = `${inputClass} cursor-pointer appearance-none`;
+  const cardClass     = "bg-neutral-900 border border-white/10 rounded-2xl p-6 sm:p-8";
+  const sectionClass  = "border border-white/10 bg-neutral-950/50 rounded-xl overflow-hidden";
+
+  const tabs = [
+    { id: 'basics',     label: 'Basic Info',   icon: Info        },
+    { id: 'curriculum', label: 'Curriculum',   icon: LayoutList  },
+    { id: 'quiz',       label: 'Quizzes',      icon: HelpCircle  },
+    { id: 'pricing',    label: 'Pricing',      icon: IndianRupee },
+    { id: 'settings',   label: 'Settings',     icon: Settings    },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20">
-      
-      {/* --- TOP ACTION BAR --- */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 sm:px-8 py-4 flex items-center justify-between shadow-sm">
+    <div className="min-h-screen bg-neutral-950 text-white pb-24">
+
+      {/* Ambient glow */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div className="absolute -top-40 left-1/4 w-[600px] h-[500px] bg-violet-600/8 rounded-full blur-[140px]" />
+        <div className="absolute bottom-0 right-0 w-[400px] h-[300px] bg-violet-800/6 rounded-full blur-[100px]" />
+      </div>
+
+      {/* ── TOP BAR ── */}
+      <div className="bg-neutral-900/90 backdrop-blur-xl border-b border-white/10 sticky top-0 z-30 px-4 sm:px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <button 
-            onClick={() => window.location.href = '/instructor/dashboard'} 
-            className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors"
+          <button
+            onClick={() => window.location.href = '/instructor'}
+            className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-xl transition-all"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
+            <div className="flex items-center gap-2 text-xs text-slate-500 mb-0.5">
               <span>Back to Courses</span>
               <span>•</span>
-              <span className="text-amber-600 font-medium bg-amber-50 px-2 py-0.5 rounded text-xs">Draft</span>
+              <span className="text-amber-400 font-semibold bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">Draft</span>
             </div>
-            <h1 className="text-xl font-bold line-clamp-1">Build Your Next Great Course</h1>
+            <h1 className="text-base font-bold text-white tracking-tight line-clamp-1">Build Your Next Great Course</h1>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={handlePublish}
-            disabled={isSubmitting}
-            className={`flex items-center gap-2 px-6 py-2 text-white rounded-lg font-bold transition-colors shadow-sm ${
-              isSubmitting ? 'bg-indigo-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'
-            }`}
-          >
-            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />} 
-            {isSubmitting ? 'Publishing...' : 'Publish Course'}
-          </button>
-        </div>
+        <button
+          onClick={handlePublish}
+          disabled={isSubmitting}
+          className="flex items-center gap-2 px-5 py-2.5 bg-violet-600 hover:bg-violet-500 text-white rounded-xl font-semibold text-sm transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-lg hover:shadow-violet-500/30 hover:-translate-y-px"
+        >
+          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
+          {isSubmitting ? 'Publishing...' : 'Publish Course'}
+        </button>
       </div>
 
-      {/* --- STATUS MESSAGES --- */}
-      {submitStatus === 'success' && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 mt-6">
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl flex items-center gap-3">
-            <CheckCircle className="h-5 w-5" />
-            <p className="font-medium">Course created successfully! Redirecting to your dashboard...</p>
+      {/* ── STATUS MESSAGES ── */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 relative z-10">
+        {submitStatus === 'success' && (
+          <div className="mt-6 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-medium">
+            <CheckCircle className="h-5 w-5 flex-shrink-0" />
+            Course created successfully! Redirecting to your dashboard...
           </div>
-        </div>
-      )}
-
-      {submitStatus === 'error' && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 mt-6">
-          <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl flex items-center gap-3">
+        )}
+        {submitStatus === 'error' && (
+          <div className="mt-6 bg-red-500/10 border border-red-500/20 text-red-400 px-4 py-3 rounded-xl flex items-center gap-3 text-sm font-medium">
             <AlertCircle className="h-5 w-5 flex-shrink-0" />
-            <p className="font-medium">{errorMessage}</p>
+            {errorMessage}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8 flex flex-col lg:flex-row gap-8">
-        
-        {/* --- LEFT SIDEBAR (Navigation) --- */}
-        <div className="w-full lg:w-64 flex-shrink-0">
-          <div className="sticky top-28 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 px-2">Course Setup</h2>
-            <nav className="space-y-1">
-              {[
-                { id: 'basics', label: 'Basic Info', icon: Info },
-                { id: 'curriculum', label: 'Curriculum', icon: LayoutList },
-                { id: 'quiz', label: 'Quizzes', icon: HelpCircle },
-                { id: 'pricing', label: 'Pricing', icon: IndianRupee },
-                { id: 'settings', label: 'Settings', icon: Settings },
-              ].map((tab) => (
+      {/* ── MAIN LAYOUT ── */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8 flex flex-col lg:flex-row gap-8 relative z-10">
+
+        {/* ── SIDEBAR NAV ── */}
+        <div className="w-full lg:w-60 flex-shrink-0">
+          <div className="sticky top-24 bg-neutral-900 border border-white/10 rounded-2xl p-3">
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 px-3 pt-1">Course Setup</p>
+            <nav className="space-y-0.5">
+              {tabs.map((tab) => (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all text-sm ${
-                    activeTab === tab.id 
-                      ? 'bg-indigo-50 text-indigo-700' 
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+                    activeTab === tab.id
+                      ? 'bg-violet-600 text-white shadow-lg shadow-violet-500/20'
+                      : 'text-slate-400 hover:bg-white/5 hover:text-white'
                   }`}
                 >
-                  <tab.icon className={`h-4 w-4 ${activeTab === tab.id ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <tab.icon className="h-4 w-4 flex-shrink-0" />
                   {tab.label}
                 </button>
               ))}
@@ -295,97 +240,99 @@ export default function CourseCreationPage() {
           </div>
         </div>
 
-        {/* --- MAIN CONTENT AREA --- */}
-        <div className="flex-1">
-          
-          {/* TAB 1: BASIC INFO */}
+        {/* ── CONTENT ── */}
+        <div className="flex-1 min-w-0 space-y-6">
+
+          {/* ── TAB 1: BASICS ── */}
           {activeTab === 'basics' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-                <h2 className="text-2xl font-bold mb-6 pb-4 border-b border-slate-100">Basic Information</h2>
-                
-                <div className="space-y-6">
-                  {/* Course Title */}
+            <div className="space-y-6">
+              <div className={cardClass}>
+                <h2 className="text-lg font-bold mb-1 text-white">Basic Information</h2>
+                <p className="text-xs text-slate-500 mb-6 pb-5 border-b border-white/10">Fill in the core details about your course.</p>
+
+                <div className="space-y-5">
                   <div>
-                    <label className="block text-sm font-bold text-slate-900 mb-2">Course Title <span className="text-rose-500">*</span></label>
-                    <input 
-                      type="text" 
+                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                      Course Title <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g., Complete Web Development Bootcamp" 
-                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none transition-colors"
+                      placeholder="e.g., Complete Web Development Bootcamp"
+                      className={inputClass}
                     />
                   </div>
 
-                  {/* Category & Level */}
-                  <div className="grid sm:grid-cols-2 gap-6">
+                  <div className="grid sm:grid-cols-2 gap-5">
                     <div>
-                      <label className="block text-sm font-bold text-slate-900 mb-2">Category <span className="text-rose-500">*</span></label>
-                      <select 
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none transition-colors cursor-pointer appearance-none"
-                      >
-                        <option value="">Select a category...</option>
-                        <option value="Web Development">Web Development</option>
-                        <option value="Data Science">Data Science</option>
-                        <option value="Design">Design</option>
-                        <option value="Marketing">Marketing</option>
+                      <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                        Category <span className="text-red-400">*</span>
+                      </label>
+                      <select value={category} onChange={(e) => setCategory(e.target.value)} className={selectClass}>
+                        <option value="" className="bg-neutral-900">Select a category...</option>
+                        <option value="Web Development" className="bg-neutral-900">Web Development</option>
+                        <option value="Data Science" className="bg-neutral-900">Data Science</option>
+                        <option value="Design" className="bg-neutral-900">Design</option>
+                        <option value="Marketing" className="bg-neutral-900">Marketing</option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-bold text-slate-900 mb-2">Level <span className="text-rose-500">*</span></label>
-                      <select 
-                        value={level}
-                        onChange={(e) => setLevel(e.target.value)}
-                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-600 focus:outline-none transition-colors cursor-pointer appearance-none"
-                      >
-                        <option value="Beginner">Beginner</option>
-                        <option value="Intermediate">Intermediate</option>
-                        <option value="Advanced">Advanced</option>
-                        <option value="All Levels">All Levels</option>
+                      <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                        Level <span className="text-red-400">*</span>
+                      </label>
+                      <select value={level} onChange={(e) => setLevel(e.target.value)} className={selectClass}>
+                        <option className="bg-neutral-900">Beginner</option>
+                        <option className="bg-neutral-900">Intermediate</option>
+                        <option className="bg-neutral-900">Advanced</option>
+                        <option className="bg-neutral-900">All Levels</option>
                       </select>
                     </div>
                   </div>
 
-                  {/* Description */}
                   <div>
-                    <label className="block text-sm font-bold text-slate-900 mb-2">Detailed Description <span className="text-rose-500">*</span></label>
-                    <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-                      <textarea 
-                        rows={6}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                        placeholder="What will students learn in this course?" 
-                        className="w-full px-4 py-3 focus:outline-none resize-none"
-                      ></textarea>
-                    </div>
+                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">
+                      Description <span className="text-red-400">*</span>
+                    </label>
+                    <textarea
+                      rows={5}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="What will students learn in this course?"
+                      className={`${inputClass} resize-none`}
+                    />
                   </div>
                 </div>
               </div>
 
-              {/* Course Image Upload */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-                <h2 className="text-xl font-bold mb-4">Course Image</h2>
+              {/* Thumbnail Upload */}
+              <div className={cardClass}>
+                <h2 className="text-lg font-bold mb-1 text-white">Course Thumbnail</h2>
+                <p className="text-xs text-slate-500 mb-6 pb-5 border-b border-white/10">Upload a high-quality image to represent your course.</p>
+
                 <div className="flex flex-col sm:flex-row gap-6 items-start">
-                  <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/jpeg, image/png, image/gif" className="hidden" />
-                  <div 
+                  <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/jpeg,image/png,image/gif" className="hidden" />
+                  <div
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full sm:w-1/2 aspect-video bg-slate-100 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center text-slate-500 hover:bg-slate-50 hover:border-indigo-400 transition-colors cursor-pointer group overflow-hidden relative"
+                    className="w-full sm:w-1/2 aspect-video bg-white/5 border-2 border-dashed border-white/10 rounded-xl flex flex-col items-center justify-center hover:border-violet-500/50 hover:bg-violet-500/5 transition-all duration-200 cursor-pointer group overflow-hidden relative"
                   >
                     {thumbnailPreview ? (
                       <img src={thumbnailPreview} alt="Preview" className="w-full h-full object-cover" />
                     ) : (
                       <>
-                        <UploadCloud className="h-10 w-10 text-slate-400 mb-3 group-hover:text-indigo-500 transition-colors" />
-                        <p className="font-medium text-sm text-slate-700">Click to upload image</p>
+                        <UploadCloud className="h-10 w-10 text-slate-600 mb-3 group-hover:text-violet-400 transition-colors" />
+                        <p className="text-sm font-medium text-slate-500 group-hover:text-slate-300 transition-colors">Click to upload image</p>
+                        <p className="text-xs text-slate-600 mt-1">PNG, JPG, GIF</p>
                       </>
                     )}
                   </div>
-                  <div className="flex-1 text-sm text-slate-600 space-y-3">
+                  <div className="flex-1 text-sm text-slate-400 space-y-2 leading-relaxed">
                     <p>Upload your course image here. It must meet our course image quality standards to be accepted.</p>
                     {thumbnailPreview && (
-                      <button onClick={() => { setThumbnailFile(null); setThumbnailPreview(null); }} className="text-rose-500 font-medium hover:text-rose-600 mt-2 block">
+                      <button
+                        onClick={() => { setThumbnailFile(null); setThumbnailPreview(null); }}
+                        className="text-red-400 hover:text-red-300 font-medium text-sm transition-colors"
+                      >
                         Remove Image
                       </button>
                     )}
@@ -395,271 +342,330 @@ export default function CourseCreationPage() {
             </div>
           )}
 
-          {/* TAB 2: CURRICULUM */}
+          {/* ── TAB 2: CURRICULUM ── */}
           {activeTab === 'curriculum' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-                <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-                  <h2 className="text-2xl font-bold">Curriculum Builder</h2>
-                  <button onClick={addSection} className="flex items-center gap-2 text-indigo-600 font-bold hover:text-indigo-700 text-sm bg-indigo-50 px-3 py-1.5 rounded-lg">
-                    <Plus className="h-4 w-4" /> Add Section
-                  </button>
+            <div className={cardClass}>
+              <div className="flex justify-between items-center mb-6 pb-5 border-b border-white/10">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Curriculum Builder</h2>
+                  <p className="text-xs text-slate-500 mt-1">Organize your course into sections and lectures.</p>
                 </div>
-                
-                <div className="space-y-6">
-                  {curriculum.map((section, sIdx) => (
-                    <div key={section.id} className="border border-slate-200 bg-slate-50 rounded-xl overflow-hidden shadow-sm">
-                      <div className="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between group">
-                        <div className="flex items-center gap-3 flex-1">
-                          <span className="text-slate-900 font-bold text-sm">Section {sIdx + 1}:</span>
-                          <input 
-                            type="text" value={section.title} onChange={(e) => updateSectionTitle(section.id, e.target.value)}
-                            className="flex-1 bg-transparent font-bold focus:outline-none focus:border-b-2 focus:border-indigo-600 py-1 transition-all"
-                          />
-                        </div>
-                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => deleteSection(section.id)} className="p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 rounded transition-colors"><Trash2 className="h-4 w-4" /></button>
-                        </div>
+                <button
+                  onClick={addSection}
+                  className="flex items-center gap-2 text-sm font-semibold text-white bg-violet-600 hover:bg-violet-500 px-4 py-2 rounded-xl transition-all"
+                >
+                  <Plus className="h-4 w-4" /> Add Section
+                </button>
+              </div>
+
+              <div className="space-y-5">
+                {curriculum.map((section, sIdx) => (
+                  <div key={section.id} className={sectionClass}>
+                    {/* Section header */}
+                    <div className="bg-white/[0.03] px-4 py-3 border-b border-white/10 flex items-center justify-between group">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest flex-shrink-0">§{sIdx + 1}</span>
+                        <input
+                          type="text"
+                          value={section.title}
+                          onChange={(e) => updateSectionTitle(section.id, e.target.value)}
+                          className="flex-1 bg-transparent font-semibold text-white text-sm focus:outline-none border-b border-transparent focus:border-violet-500 py-0.5 transition-all min-w-0"
+                        />
                       </div>
+                      <button
+                        onClick={() => deleteSection(section.id)}
+                        className="p-1.5 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
 
-                      <div className="p-4 space-y-3">
-                        {section.lessons.map((lesson, lIdx) => {
-                          const isEditing = editingLesson?.sectionId === section.id && editingLesson?.lessonId === lesson.id;
-                          return (
-                            <div key={lesson.id} className="bg-white border border-slate-200 rounded-xl group hover:border-indigo-300 transition-colors shadow-sm overflow-hidden">
-                              <div className="flex items-center gap-3 p-3">
-                                <GripVertical className="h-4 w-4 text-slate-400 cursor-move" />
-                                {lesson.type === 'video' ? <Video className="h-4 w-4 text-indigo-500" /> : <FileText className="h-4 w-4 text-amber-500" />}
-                                <span className="text-slate-900 text-sm font-medium whitespace-nowrap">Lecture {lIdx + 1}:</span>
-                                <input 
-                                  type="text" value={lesson.title} onChange={(e) => updateLessonTitle(section.id, lesson.id, e.target.value)}
-                                  className="flex-1 bg-transparent text-sm focus:outline-none focus:border-b border-indigo-300 transition-all min-w-0"
-                                />
-                                <div className="flex items-center gap-2">
-                                  <button onClick={() => isEditing ? setEditingLesson(null) : setEditingLesson({ sectionId: section.id, lessonId: lesson.id })} className={`text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors ${isEditing ? 'bg-slate-200 text-slate-700' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'}`}>
-                                    {isEditing ? 'Close' : 'Edit Content'}
-                                    {isEditing ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                                  </button>
-                                  <button onClick={() => deleteLesson(section.id, lesson.id)} className="p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 rounded opacity-0 group-hover:opacity-100 transition-all"><Trash2 className="h-4 w-4" /></button>
-                                </div>
+                    {/* Lessons */}
+                    <div className="p-4 space-y-3">
+                      {section.lessons.map((lesson, lIdx) => {
+                        const isEditing = editingLesson?.sectionId === section.id && editingLesson?.lessonId === lesson.id;
+                        return (
+                          <div key={lesson.id} className="bg-neutral-900 border border-white/10 rounded-xl group hover:border-violet-500/30 transition-colors overflow-hidden">
+                            <div className="flex items-center gap-3 p-3">
+                              <GripVertical className="h-4 w-4 text-slate-700 cursor-move flex-shrink-0" />
+                              {lesson.type === 'video'
+                                ? <Video className="h-4 w-4 text-violet-400 flex-shrink-0" />
+                                : <FileText className="h-4 w-4 text-amber-400 flex-shrink-0" />}
+                              <span className="text-xs text-slate-500 font-bold flex-shrink-0">L{lIdx + 1}</span>
+                              <input
+                                type="text"
+                                value={lesson.title}
+                                onChange={(e) => updateLessonTitle(section.id, lesson.id, e.target.value)}
+                                className="flex-1 bg-transparent text-sm text-white focus:outline-none border-b border-transparent focus:border-violet-500 py-0.5 transition-all min-w-0"
+                              />
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                <button
+                                  onClick={() => isEditing ? setEditingLesson(null) : setEditingLesson({ sectionId: section.id, lessonId: lesson.id })}
+                                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all ${isEditing ? 'bg-white/10 text-slate-300' : 'bg-violet-500/10 text-violet-400 hover:bg-violet-500/20'}`}
+                                >
+                                  {isEditing ? 'Close' : 'Edit'}
+                                  {isEditing ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                </button>
+                                <button
+                                  onClick={() => deleteLesson(section.id, lesson.id)}
+                                  className="p-1.5 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
                               </div>
+                            </div>
 
-                              {isEditing && (
-                                <div className="bg-slate-50 border-t border-slate-200 p-4">
-                                  <div className="space-y-4 max-w-3xl">
-                                    <div>
-                                      <label className="block text-xs font-bold text-slate-700 mb-1">Video URL (Optional)</label>
-                                      <div className="flex relative">
-                                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Globe className="h-4 w-4 text-slate-400" /></div>
-                                        <input 
-                                          type="text" placeholder="https://youtube.com/..." value={lesson.video_url} onChange={(e) => updateLessonContent(section.id, lesson.id, 'video_url', e.target.value)}
-                                          className="w-full text-sm pl-10 pr-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                                        />
-                                      </div>
+                            {isEditing && (
+                              <div className="bg-neutral-950/50 border-t border-white/10 p-4 space-y-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  {/* URL Input */}
+                                  <div>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Video URL</label>
+                                    <div className="relative">
+                                      <Globe className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 pointer-events-none" />
+                                      <input
+                                        type="text"
+                                        placeholder="https://youtube.com/..."
+                                        value={lesson.video_url}
+                                        onChange={(e) => updateLessonContent(section.id, lesson.id, 'video_url', e.target.value)}
+                                        className={`${inputClass} pl-10`}
+                                      />
                                     </div>
-                                    <div>
-                                      <label className="block text-xs font-bold text-slate-700 mb-1">Lesson Text / Description</label>
-                                      <textarea 
-                                        rows={3} placeholder="Add reading material or notes..." value={lesson.content} onChange={(e) => updateLessonContent(section.id, lesson.id, 'content', e.target.value)}
-                                        className="w-full text-sm px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none transition-all"
+                                  </div>
+                                  
+                                  {/* NEW Duration Input */}
+                                  <div>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Duration (e.g. 10:30)</label>
+                                    <div className="relative">
+                                      <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 pointer-events-none" />
+                                      <input
+                                        type="text"
+                                        placeholder="mm:ss or hh:mm:ss"
+                                        value={lesson.duration}
+                                        onChange={(e) => updateLessonContent(section.id, lesson.id, 'duration', e.target.value)}
+                                        className={`${inputClass} pl-10`}
                                       />
                                     </div>
                                   </div>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                        <div className="mt-4 pt-2">
-                          <button onClick={() => addLesson(section.id)} className="flex items-center gap-2 text-sm text-slate-500 font-bold hover:text-indigo-600 transition-colors">
-                            <Plus className="h-4 w-4" /> Add Lecture
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {curriculum.length === 0 && (
-                    <div className="text-center py-12 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50">
-                      <LayoutList className="h-10 w-10 mx-auto text-slate-300 mb-3" />
-                      <p className="font-medium">Your curriculum is empty.</p>
-                      <button onClick={addSection} className="text-indigo-600 font-bold mt-2 hover:underline">Click here to add your first section.</button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: QUIZZES */}
-          {activeTab === 'quiz' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-                <div className="flex justify-between items-center mb-6 pb-4 border-b border-slate-100">
-                  <h2 className="text-2xl font-bold">Quiz Builder</h2>
-                  <button onClick={addQuiz} className="flex items-center gap-2 text-indigo-600 font-bold hover:text-indigo-700 text-sm bg-indigo-50 px-3 py-1.5 rounded-lg">
-                    <Plus className="h-4 w-4" /> New Quiz
-                  </button>
-                </div>
-
-                <div className="space-y-8">
-                  {quizzes.map((quiz, qIdx) => (
-                    <div key={quiz.id} className="border border-slate-200 bg-slate-50 rounded-xl overflow-hidden shadow-sm">
-                      {/* Quiz Header */}
-                      <div className="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between group">
-                        <div className="flex items-center gap-3 flex-1">
-                          <span className="text-slate-900 font-bold text-sm">Quiz {qIdx + 1}:</span>
-                          <input 
-                            type="text" 
-                            value={quiz.title} 
-                            onChange={(e) => updateQuizTitle(quiz.id, e.target.value)}
-                            placeholder="e.g. Module 1 Assessment"
-                            className="font-bold text-slate-900 bg-transparent focus:outline-none focus:border-b-2 focus:border-indigo-600 py-1 w-full sm:w-1/2 transition-all" 
-                          />
-                        </div>
-                        <button onClick={() => deleteQuiz(quiz.id)} className="p-1.5 text-slate-400 hover:text-rose-500 rounded transition-colors opacity-0 group-hover:opacity-100">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                      
-                      {/* Questions Area */}
-                      <div className="p-4 sm:p-6 space-y-6">
-                        {quiz.questions.map((question, idx) => (
-                          <div key={question.id} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-sm relative group">
-                            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <button onClick={() => deleteQuestion(quiz.id, question.id)} className="p-1.5 text-slate-400 hover:text-rose-500 rounded bg-slate-50">
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                            
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-5 pr-8">
-                              <span className="font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-lg">Q{idx + 1}.</span>
-                              <input 
-                                type="text" 
-                                value={question.question}
-                                onChange={(e) => updateQuestion(quiz.id, question.id, 'question', e.target.value)}
-                                placeholder="Enter your question here..." 
-                                className="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-colors" 
-                              />
-                            </div>
-                            
-                            {/* Options */}
-                            <div className="space-y-3 pl-0 sm:pl-12">
-                              {['a', 'b', 'c', 'd'].map((opt) => {
-                                const optionKey = `option_${opt}` as keyof QuizQuestion;
-                                const upperOpt = opt.toUpperCase(); // Enforce uppercase A, B, C, D
-                                const isCorrect = question.correct_answer === upperOpt; 
                                 
-                                return (
-                                  <div className="flex items-center gap-3" key={opt}>
-                                    <input 
-                                      type="radio" 
-                                      name={`correct_${question.id}`} 
-                                      checked={isCorrect}
-                                      onChange={() => updateQuestion(quiz.id, question.id, 'correct_answer', upperOpt)} // Sending 'A', 'B', 'C', or 'D'
-                                      className="h-4 w-4 text-indigo-600 cursor-pointer focus:ring-indigo-500" 
-                                    />
-                                    <input 
-                                      type="text" 
-                                      value={question[optionKey] as string}
-                                      onChange={(e) => updateQuestion(quiz.id, question.id, optionKey, e.target.value)}
-                                      placeholder={`Option ${upperOpt}`} 
-                                      className={`flex-1 text-sm border rounded px-3 py-2 focus:outline-none transition-colors ${
-                                        isCorrect ? 'border-indigo-200 bg-indigo-50/50 focus:border-indigo-500 font-medium' : 'border-transparent hover:border-slate-200 focus:border-indigo-500 bg-white'
-                                      }`} 
-                                    />
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                <div>
+                                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Lesson Notes</label>
+                                  <textarea
+                                    rows={3}
+                                    placeholder="Add reading material or notes..."
+                                    value={lesson.content}
+                                    onChange={(e) => updateLessonContent(section.id, lesson.id, 'content', e.target.value)}
+                                    className={`${inputClass} resize-none`}
+                                  />
+                                </div>
+                              </div>
+                            )}
                           </div>
-                        ))}
+                        );
+                      })}
 
-                        <button onClick={() => addQuestion(quiz.id)} className="flex items-center justify-center gap-2 w-full py-4 border-2 border-dashed border-slate-300 text-slate-500 rounded-xl font-bold hover:bg-slate-50 hover:border-indigo-300 hover:text-indigo-600 transition-all">
-                          <Plus className="h-5 w-5" /> Add Question
-                        </button>
-                      </div>
+                      <button
+                        onClick={() => addLesson(section.id)}
+                        className="flex items-center gap-2 text-sm text-slate-500 font-semibold hover:text-violet-400 transition-colors mt-2"
+                      >
+                        <Plus className="h-4 w-4" /> Add Lecture
+                      </button>
                     </div>
-                  ))}
+                  </div>
+                ))}
 
-                  {quizzes.length === 0 && (
-                    <div className="text-center py-12 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50">
-                      <HelpCircle className="h-10 w-10 mx-auto text-slate-300 mb-3" />
-                      <p className="font-medium">No quizzes created yet.</p>
-                      <button onClick={addQuiz} className="text-indigo-600 font-bold mt-2 hover:underline">Click here to build a quiz.</button>
-                    </div>
-                  )}
-                </div>
+                {curriculum.length === 0 && (
+                  <div className="text-center py-16 border-2 border-dashed border-white/10 rounded-xl">
+                    <LayoutList className="h-10 w-10 mx-auto text-slate-700 mb-3" />
+                    <p className="font-medium text-slate-400 mb-2">Your curriculum is empty.</p>
+                    <button onClick={addSection} className="text-violet-400 hover:text-violet-300 font-semibold text-sm transition-colors">
+                      Add your first section →
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 4: PRICING */}
+          {/* ── TAB 3: QUIZZES ── */}
+          {activeTab === 'quiz' && (
+            <div className={cardClass}>
+              <div className="flex justify-between items-center mb-6 pb-5 border-b border-white/10">
+                <div>
+                  <h2 className="text-lg font-bold text-white">Quiz Builder</h2>
+                  <p className="text-xs text-slate-500 mt-1">Create assessments for your students.</p>
+                </div>
+                <button
+                  onClick={addQuiz}
+                  className="flex items-center gap-2 text-sm font-semibold text-white bg-violet-600 hover:bg-violet-500 px-4 py-2 rounded-xl transition-all"
+                >
+                  <Plus className="h-4 w-4" /> New Quiz
+                </button>
+              </div>
+
+              <div className="space-y-6">
+                {quizzes.map((quiz, qIdx) => (
+                  <div key={quiz.id} className={sectionClass}>
+                    {/* Quiz header */}
+                    <div className="bg-white/[0.03] px-4 py-3 border-b border-white/10 flex items-center justify-between group">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest flex-shrink-0">Quiz {qIdx + 1}</span>
+                        <input
+                          type="text"
+                          value={quiz.title}
+                          onChange={(e) => updateQuizTitle(quiz.id, e.target.value)}
+                          placeholder="e.g. Module 1 Assessment"
+                          className="flex-1 bg-transparent font-semibold text-white text-sm focus:outline-none border-b border-transparent focus:border-violet-500 py-0.5 transition-all min-w-0"
+                        />
+                      </div>
+                      <button
+                        onClick={() => deleteQuiz(quiz.id)}
+                        className="p-1.5 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="p-4 space-y-4">
+                      {quiz.questions.map((question, idx) => (
+                        <div key={question.id} className="bg-neutral-900 border border-white/10 rounded-xl p-5 relative group hover:border-violet-500/20 transition-colors">
+                          <button
+                            onClick={() => deleteQuestion(quiz.id, question.id)}
+                            className="absolute top-4 right-4 p-1.5 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-5 pr-8">
+                            <span className="text-xs font-bold text-violet-400 bg-violet-500/10 px-2.5 py-1 rounded-lg flex-shrink-0">Q{idx + 1}</span>
+                            <input
+                              type="text"
+                              value={question.question}
+                              onChange={(e) => updateQuestion(quiz.id, question.id, 'question', e.target.value)}
+                              placeholder="Enter your question here..."
+                              className={inputClass}
+                            />
+                          </div>
+
+                          <div className="space-y-2.5 sm:pl-10">
+                            {['a', 'b', 'c', 'd'].map((opt) => {
+                              const optionKey = `option_${opt}` as keyof QuizQuestion;
+                              const upperOpt  = opt.toUpperCase();
+                              const isCorrect = question.correct_answer === upperOpt;
+                              return (
+                                <div className="flex items-center gap-3" key={opt}>
+                                  <input
+                                    type="radio"
+                                    name={`correct_${question.id}`}
+                                    checked={isCorrect}
+                                    onChange={() => updateQuestion(quiz.id, question.id, 'correct_answer', upperOpt)}
+                                    className="h-4 w-4 text-violet-600 border-white/20 bg-white/5 cursor-pointer focus:ring-violet-500 focus:ring-offset-0 flex-shrink-0"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={question[optionKey] as string}
+                                    onChange={(e) => updateQuestion(quiz.id, question.id, optionKey, e.target.value)}
+                                    placeholder={`Option ${upperOpt}`}
+                                    className={`flex-1 text-sm px-3 py-2 rounded-xl border outline-none transition-all ${
+                                      isCorrect
+                                        ? 'border-violet-500/40 bg-violet-500/10 text-violet-300 font-medium focus:border-violet-500'
+                                        : 'border-white/10 bg-white/5 text-slate-400 hover:border-white/20 focus:border-violet-500/50'
+                                    }`}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+
+                      <button
+                        onClick={() => addQuestion(quiz.id)}
+                        className="flex items-center justify-center gap-2 w-full py-4 border-2 border-dashed border-white/10 text-slate-500 rounded-xl font-semibold text-sm hover:border-violet-500/40 hover:text-violet-400 hover:bg-violet-500/5 transition-all"
+                      >
+                        <Plus className="h-4 w-4" /> Add Question
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {quizzes.length === 0 && (
+                  <div className="text-center py-16 border-2 border-dashed border-white/10 rounded-xl">
+                    <HelpCircle className="h-10 w-10 mx-auto text-slate-700 mb-3" />
+                    <p className="font-medium text-slate-400 mb-2">No quizzes created yet.</p>
+                    <button onClick={addQuiz} className="text-violet-400 hover:text-violet-300 font-semibold text-sm transition-colors">
+                      Build your first quiz →
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── TAB 4: PRICING ── */}
           {activeTab === 'pricing' && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
-                <h2 className="text-2xl font-bold mb-6 pb-4 border-b border-slate-100">Pricing Configuration</h2>
-                
-                <div className="space-y-6 max-w-xl">
-                  <div className="grid grid-cols-2 gap-4">
-                    <label className={`border-2 rounded-xl p-4 cursor-pointer relative transition-colors ${!isFree ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 bg-white'}`}>
-                      <input 
-                        type="radio" 
-                        name="courseType" 
-                        className="absolute top-4 right-4 text-indigo-600 focus:ring-indigo-500" 
-                        checked={!isFree}
-                        onChange={() => setIsFree(false)} 
-                      />
-                      <IndianRupee className={`h-6 w-6 mb-2 ${!isFree ? 'text-indigo-600' : 'text-slate-400'}`} />
-                      <div className="font-bold text-slate-900">Paid Course</div>
-                    </label>
-                    
-                    <label className={`border-2 rounded-xl p-4 cursor-pointer relative transition-colors ${isFree ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-slate-300 bg-white'}`}>
-                      <input 
-                        type="radio" 
-                        name="courseType" 
-                        className="absolute top-4 right-4 text-indigo-600 focus:ring-indigo-500" 
-                        checked={isFree}
-                        onChange={() => {
-                          setIsFree(true);
-                          setPrice('0');
-                        }} 
-                      />
-                      <Globe className={`h-6 w-6 mb-2 ${isFree ? 'text-indigo-600' : 'text-slate-400'}`} />
-                      <div className="font-bold text-slate-900">Free Course</div>
-                    </label>
-                  </div>
+            <div className={cardClass}>
+              <h2 className="text-lg font-bold text-white mb-1">Pricing Configuration</h2>
+              <p className="text-xs text-slate-500 mb-6 pb-5 border-b border-white/10">Set your course price or offer it for free.</p>
 
-                  <div>
-                    <label className="block text-sm font-bold text-slate-900 mb-2">Course Price (INR)</label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                        <span className="text-slate-500 font-small"><IndianRupee className='h-4 w-4 '/></span>
-                      </div>
-                      <input 
-                        type="number" 
-                        value={isFree ? 0 : price} 
-                        onChange={(e) => setPrice(e.target.value)} 
-                        placeholder="1999" 
-                        disabled={isFree}
-                        className={`w-full pl-10 pr-4 py-3 border rounded-xl focus:outline-none transition-colors text-lg font-bold ${
-                          isFree 
-                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' 
-                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:ring-2 focus:ring-indigo-600'
-                        }`}
+              <div className="space-y-6 max-w-lg">
+                <div className="grid grid-cols-2 gap-4">
+                  {[
+                    { label: 'Paid Course', value: false, Icon: IndianRupee },
+                    { label: 'Free Course', value: true,  Icon: Globe       },
+                  ].map(({ label, value, Icon }) => (
+                    <label
+                      key={label}
+                      className={`border-2 rounded-xl p-5 cursor-pointer relative transition-all duration-200 ${
+                        isFree === value
+                          ? 'border-violet-500/60 bg-violet-500/10'
+                          : 'border-white/10 bg-white/5 hover:border-white/20'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="courseType"
+                        className="absolute top-4 right-4 text-violet-600 focus:ring-violet-500 focus:ring-offset-0"
+                        checked={isFree === value}
+                        onChange={() => { setIsFree(value); if (value) setPrice('0'); }}
                       />
+                      <Icon className={`h-6 w-6 mb-3 ${isFree === value ? 'text-violet-400' : 'text-slate-500'}`} />
+                      <div className={`font-semibold text-sm ${isFree === value ? 'text-white' : 'text-slate-400'}`}>{label}</div>
+                    </label>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2">Course Price (INR)</label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                      <IndianRupee className="h-4 w-4 text-slate-500" />
                     </div>
+                    <input
+                      type="number"
+                      value={isFree ? 0 : price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      placeholder="1999"
+                      disabled={isFree}
+                      className={`${inputClass} pl-10 text-lg font-bold ${isFree ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    />
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* TAB 5: SETTINGS */}
+          {/* ── TAB 5: SETTINGS ── */}
           {activeTab === 'settings' && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-500 text-center py-20">
-               <Settings className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-               <h2 className="text-2xl font-bold mb-2">Course Settings</h2>
-               <p className="text-slate-500">Configure enrollment limits, certificates, and unpublish options here.</p>
+            <div className={`${cardClass} text-center py-24`}>
+              <div className="w-16 h-16 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-center mx-auto mb-5">
+                <Settings className="h-8 w-8 text-slate-500" />
+              </div>
+              <h2 className="text-xl font-bold text-white mb-2">Course Settings</h2>
+              <p className="text-slate-500 text-sm max-w-sm mx-auto leading-relaxed">
+                Configure enrollment limits, certificates, and unpublish options here.
+              </p>
             </div>
           )}
 

@@ -68,8 +68,14 @@ exports.login = async (req, res) => {
       return errorResponse(res, "Invalid credentials", 401);
     }
 
+    // ✅ FIX: Added name and email to the JWT Payload!
     const token = jwt.sign(
-      { id: user.id, role: user.role },
+      { 
+        id: user.id, 
+        role: user.role, 
+        name: user.name,     // <-- Added this
+        email: user.email    // <-- Added this
+      },
       process.env.JWT_SECRET,
       { expiresIn: "1d" }
     );

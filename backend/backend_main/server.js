@@ -32,7 +32,9 @@ app.use("/api/enrollments", enrollmentRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/quiz", quizRoutes);
-app.use("/api/certificate", certificateRoutes);
+
+// ✅ FIX 1: Changed to plural 'certificates'
+app.use("/api/certificates", certificateRoutes);
 
 // Root
 app.get("/", (req, res) => {
@@ -44,10 +46,9 @@ pool.connect()
   .then(() => console.log("Database connected"))
   .catch(err => console.error("DB connection error:", err));
 
-// Start server
-const PORT = process.env.PORT || 5000;
+// ✅ FIX 2: Changed to port 5001 so the frontend can talk to it
+const PORT = process.env.PORT || 5001;
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));

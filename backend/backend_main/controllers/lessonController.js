@@ -4,17 +4,27 @@ const { successResponse, errorResponse } = require("../utils/response");
 // CREATE INDIVIDUAL LESSON
 exports.createLesson = async (req, res) => {
   try {
-    const { section_id, title, content, video_url, order_index } = req.body;
+    // ✅ UPDATE 1: Extract type and duration from req.body
+    const { section_id, title, content, video_url, type, duration, order_index } = req.body;
 
     if (!section_id || !title) {
       return errorResponse(res, "Section ID and Title are required", 400);
     }
 
+    // ✅ UPDATE 2: Add type and duration to the INSERT query
     const result = await pool.query(
-      `INSERT INTO course_lessons (section_id, title, content, video_url, order_index)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO course_lessons (section_id, title, content, video_url, type, duration, order_index)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [section_id, title, content || '', video_url || '', order_index || 0]
+      [
+        section_id, 
+        title, 
+        content || '', 
+        video_url || '', 
+        type || 'video', // NEW
+        duration || '',  // NEW
+        order_index || 0
+      ]
     );
 
     return successResponse(res, result.rows[0], "Lesson created", 201);

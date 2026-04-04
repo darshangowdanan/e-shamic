@@ -8,10 +8,10 @@ const {
 
 const { auth } = require('../middleware/authMiddleware');
 
-// Mark lesson complete
-router.post('/', auth, markProgress);
-
-// Get course progress
+// Get course details, lessons, and progress for the learning page
 router.get('/:courseId', auth, getCourseProgress);
+
+// Mark a specific lesson as complete
+router.post('/:courseId/lessons/:lessonId/complete', auth, markProgress);
 
 module.exports = router;

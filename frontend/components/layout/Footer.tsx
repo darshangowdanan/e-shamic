@@ -11,7 +11,7 @@ const Footer = () => {
               <div className="bg-indigo-500 p-2 rounded-lg">
                 <BookOpen className="h-5 w-5 text-white" />
               </div>
-              <span className="font-bold text-xl text-white tracking-tight">E-shamic</span>
+              <span className="font-bold text-xl text-white tracking-tight">E-Shramic</span>
             </div>
             <p className="text-slate-400 text-sm leading-relaxed max-w-sm mb-6">
               Empowering learners worldwide with cutting-edge courses in tech, design, and business. Start your learning journey today and unlock your potential.
@@ -59,7 +59,7 @@ const Footer = () => {
 
         <div className="border-t border-slate-800 mt-12 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-sm text-slate-500">
-            © {new Date().getFullYear()} E-shamic Inc. All rights reserved.
+            © {new Date().getFullYear()} E-Shramic Inc. All rights reserved.
           </p>
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <span>🌍 India (IN)</span>
